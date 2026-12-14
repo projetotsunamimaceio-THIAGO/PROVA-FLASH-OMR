@@ -483,28 +483,35 @@ export const ProfessorWorkspace: React.FC<ProfessorWorkspaceProps> = ({
         </div>
       </header>
 
-      {/* Clean Context Sub-strip (Unboxed Metadata) */}
+      {/* Clean Context Sub-strip with All Linked Classes Switcher */}
       <div className="no-print border-b border-slate-900 bg-slate-950/60">
         <div className="max-w-6xl mx-auto px-4 sm:px-8 py-2.5 flex flex-wrap items-center justify-between gap-3 text-xs text-slate-400">
           <div className="flex flex-wrap items-center gap-2">
             <span className="font-semibold text-slate-200">{school.name}</span>
             <span aria-hidden="true">·</span>
-            <span>{studentClass.name}</span>
-            <span aria-hidden="true">·</span>
             <span>{professor.name}</span>
           </div>
-          <div className="sm:hidden">
-            <select
-              value={studentClass.id}
-              onChange={(e) => handleClassSwitch(e.target.value)}
-              className="bg-slate-900 border border-slate-800 rounded-lg px-2.5 py-1 text-xs font-bold text-white"
-            >
-              {profClasses.map((c) => (
-                <option key={c.id} value={c.id}>
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="text-[11px] font-semibold text-slate-400">
+              {profClasses.length > 1 ? `Turmas (${profClasses.length}):` : 'Turma:'}
+            </span>
+            {profClasses.map((c) => {
+              const isActive = c.id === studentClass.id;
+              return (
+                <button
+                  key={c.id}
+                  type="button"
+                  onClick={() => handleClassSwitch(c.id)}
+                  className={`px-2.5 py-1 rounded-lg text-xs font-bold transition-colors cursor-pointer ${
+                    isActive
+                      ? 'bg-cyan-500/20 text-cyan-300 border border-cyan-500/40'
+                      : 'bg-slate-900 hover:bg-slate-800 text-slate-300 border border-slate-800'
+                  }`}
+                >
                   {c.name}
-                </option>
-              ))}
-            </select>
+                </button>
+              );
+            })}
           </div>
         </div>
       </div>
@@ -528,7 +535,7 @@ export const ProfessorWorkspace: React.FC<ProfessorWorkspaceProps> = ({
                     Prova & Cartão A5
                   </h2>
                   <p className="text-sm text-slate-400 mt-1">
-                    Configure o gabarito oficial e imprima os cartões-resposta A5 da turma.
+                    Configure o gabarito oficial e imprima os cartões-resposta A5 de {studentClass.name}.
                   </p>
                 </div>
               </button>
@@ -562,9 +569,11 @@ export const ProfessorWorkspace: React.FC<ProfessorWorkspaceProps> = ({
                   <Users className="w-5 h-5" />
                 </div>
                 <div>
-                  <h3 className="text-base font-bold text-white">Turmas & Alunos</h3>
+                  <h3 className="text-base font-bold text-white">
+                    Turmas & Alunos ({profClasses.length})
+                  </h3>
                   <p className="text-xs text-slate-400 mt-0.5 tabular-nums">
-                    {studentClass.students.length} estudantes numerados (001...)
+                    {profClasses.map((c) => c.name).join(' · ')} ({studentClass.students.length} alunos na ativa)
                   </p>
                 </div>
               </button>
@@ -607,6 +616,43 @@ export const ProfessorWorkspace: React.FC<ProfessorWorkspaceProps> = ({
         {/* TAB: TURMAS & ALUNOS */}
         {activeTab === 'turmas' && (
           <div className="no-print bg-slate-900/75 border border-slate-800 rounded-2xl p-6 space-y-5">
+            {profClasses.length > 0 && (
+              <div className="space-y-2 pb-4 border-b border-slate-800">
+                <p className="text-xs font-bold uppercase tracking-wider text-slate-400">
+                  Suas Turmas Vinculadas ({profClasses.length})
+                </p>
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
+                  {profClasses.map((c) => {
+                    const isActive = c.id === studentClass.id;
+                    return (
+                      <button
+                        key={c.id}
+                        type="button"
+                        onClick={() => handleClassSwitch(c.id)}
+                        className={`p-3.5 rounded-xl border text-left flex items-center justify-between gap-3 transition-colors cursor-pointer ${
+                          isActive
+                            ? 'bg-cyan-500/15 border-cyan-500/50 text-white'
+                            : 'bg-slate-950/70 hover:bg-slate-950 border-slate-800 text-slate-300'
+                        }`}
+                      >
+                        <div className="min-w-0">
+                          <p className="text-sm font-bold truncate">{c.name}</p>
+                          <p className="text-[11px] text-slate-400 tabular-nums">
+                            {c.students.length} aluno(s)
+                          </p>
+                        </div>
+                        {isActive && (
+                          <span className="text-[10px] font-bold uppercase tracking-wide text-cyan-300 shrink-0">
+                            Ativa
+                          </span>
+                        )}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+
             <div className="flex flex-wrap items-center justify-between gap-4 pb-4 border-b border-slate-800">
               <div>
                 <h2 className="text-base font-bold text-white">
