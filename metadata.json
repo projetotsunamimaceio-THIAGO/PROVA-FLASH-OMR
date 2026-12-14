@@ -1,0 +1,6 @@
+{
+  "name": "PROVA FLASH — Leitura Óptica OMR & Gestão",
+  "description": "Sistema integrado de leitura óptica OMR, geração de cartões-resposta A5, correção em lote por foto ou câmera e relatórios pedagógicos em PDF/CSV.",
+  "requestFramePermissions": ["camera"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

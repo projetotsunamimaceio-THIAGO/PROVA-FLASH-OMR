@@ -1,0 +1,311 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Pillar 0: Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Global Hardened Primitives
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isWorkspaceMember(workspaceId) {
+      return isSignedIn()
+        && exists(/databases/$(database)/documents/workspaces/$(workspaceId)/members/$(request.auth.uid));
+    }
+
+    // Validation Blueprints
+    function isValidWorkspace(data) {
+      return data.keys().hasAll(['id', 'name', 'seeded', 'createdBy', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'name', 'seeded', 'createdBy', 'createdAt', 'updatedAt'])
+        && isValidId(data.id)
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 120
+        && data.seeded is bool
+        && isValidId(data.createdBy)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidMember(data) {
+      return data.keys().hasAll(['uid', 'workspaceId', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'workspaceId', 'createdAt', 'updatedAt'])
+        && isValidId(data.uid)
+        && isValidId(data.workspaceId)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidSchool(data) {
+      return data.keys().hasAll(['id', 'workspaceId', 'name', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'workspaceId', 'name', 'createdAt', 'updatedAt'])
+        && isValidId(data.id)
+        && isValidId(data.workspaceId)
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 120
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidStudentClass(data) {
+      return data.keys().hasAll(['id', 'workspaceId', 'schoolId', 'name', 'students', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'workspaceId', 'schoolId', 'name', 'students', 'createdAt', 'updatedAt'])
+        && isValidId(data.id)
+        && isValidId(data.workspaceId)
+        && isValidId(data.schoolId)
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 100
+        && data.students is list && data.students.size() <= 100
+        && (
+          data.students.size() == 0 || (
+            data.students[0] is map
+            && data.students[0].keys().hasAll(['code', 'name'])
+            && data.students[0].keys().hasOnly(['code', 'name'])
+            && data.students[0].code is string && data.students[0].code.size() >= 1 && data.students[0].code.size() <= 10
+            && data.students[0].name is string && data.students[0].name.size() >= 1 && data.students[0].name.size() <= 120
+          )
+        )
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidProfessor(data) {
+      return data.keys().hasAll(['id', 'workspaceId', 'schoolId', 'name', 'classIds', 'password', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'workspaceId', 'schoolId', 'name', 'classIds', 'password', 'createdAt', 'updatedAt'])
+        && isValidId(data.id)
+        && isValidId(data.workspaceId)
+        && isValidId(data.schoolId)
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 120
+        && data.classIds is list && data.classIds.size() <= 50
+        && (
+          data.classIds.size() == 0 || (
+            data.classIds[0] is string && data.classIds[0].size() >= 1 && data.classIds[0].size() <= 128
+          )
+        )
+        && data.password is string && data.password.size() >= 1 && data.password.size() <= 64
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidExam(data) {
+      return data.keys().hasAll(['id', 'workspaceId', 'schoolId', 'professorId', 'classId', 'title', 'subject', 'totalScore', 'questions', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'workspaceId', 'schoolId', 'professorId', 'classId', 'title', 'subject', 'totalScore', 'questions', 'createdAt', 'updatedAt'])
+        && isValidId(data.id)
+        && isValidId(data.workspaceId)
+        && isValidId(data.schoolId)
+        && isValidId(data.professorId)
+        && isValidId(data.classId)
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 120
+        && data.subject is string && data.subject.size() >= 1 && data.subject.size() <= 80
+        && data.totalScore is number && data.totalScore >= 1 && data.totalScore <= 100
+        && data.questions is list && data.questions.size() >= 1 && data.questions.size() <= 40
+        && data.questions[0] is map
+        && data.questions[0].keys().hasAll(['number', 'type', 'answer'])
+        && data.questions[0].keys().hasOnly(['number', 'type', 'answer'])
+        && data.questions[0].number is int && data.questions[0].number >= 1 && data.questions[0].number <= 40
+        && data.questions[0].type in ['objective', 'open']
+        && data.questions[0].answer is string && data.questions[0].answer.size() <= 64
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidExamResult(data) {
+      return data.keys().hasAll(['id', 'workspaceId', 'schoolId', 'professorId', 'classId', 'examId', 'examTitle', 'studentCode', 'studentName', 'hits', 'score', 'answers', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'workspaceId', 'schoolId', 'professorId', 'classId', 'examId', 'examTitle', 'studentCode', 'studentName', 'hits', 'score', 'answers', 'createdAt', 'updatedAt'])
+        && isValidId(data.id)
+        && isValidId(data.workspaceId)
+        && isValidId(data.schoolId)
+        && isValidId(data.professorId)
+        && isValidId(data.classId)
+        && isValidId(data.examId)
+        && data.examTitle is string && data.examTitle.size() >= 1 && data.examTitle.size() <= 120
+        && data.studentCode is string && data.studentCode.size() >= 1 && data.studentCode.size() <= 10
+        && data.studentName is string && data.studentName.size() >= 1 && data.studentName.size() <= 120
+        && data.hits is number && data.hits >= 0 && data.hits <= 40
+        && data.score is number && data.score >= 0 && data.score <= 100
+        && data.answers is map && data.answers.size() <= 40
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // Connection check path
+    match /test/{testId} {
+      allow get: if isSignedIn() && isValidId(testId);
+    }
+
+    // Shared Workspace Master Gate
+    match /workspaces/{workspaceId} {
+      allow get: if isSignedIn() && isValidId(workspaceId);
+      allow create: if isSignedIn()
+        && isValidId(workspaceId)
+        && isValidWorkspace(incoming())
+        && incoming().id == workspaceId
+        && incoming().createdBy == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isWorkspaceMember(workspaceId)
+        && isValidId(workspaceId)
+        && isValidWorkspace(incoming())
+        && incoming().id == existing().id
+        && incoming().createdBy == existing().createdBy
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'seeded', 'updatedAt']);
+
+      // Session memberships (self-owned per authenticated session)
+      match /members/{memberId} {
+        allow get: if isSignedIn() && isValidId(workspaceId) && isValidId(memberId) && request.auth.uid == memberId;
+        allow create: if isSignedIn()
+          && isValidId(workspaceId)
+          && isValidId(memberId)
+          && request.auth.uid == memberId
+          && isValidMember(incoming())
+          && incoming().uid == request.auth.uid
+          && incoming().workspaceId == workspaceId
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && exists(/databases/$(database)/documents/workspaces/$(workspaceId));
+      }
+
+      // Schools
+      match /schools/{schoolId} {
+        allow get: if isValidId(workspaceId) && isValidId(schoolId) && isWorkspaceMember(workspaceId);
+        allow list: if isValidId(workspaceId) && isWorkspaceMember(workspaceId) && existing().workspaceId == workspaceId;
+        allow create: if isValidId(workspaceId)
+          && isValidId(schoolId)
+          && isWorkspaceMember(workspaceId)
+          && isValidSchool(incoming())
+          && incoming().id == schoolId
+          && incoming().workspaceId == workspaceId
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isValidId(workspaceId)
+          && isValidId(schoolId)
+          && isValidSchool(incoming())
+          && isWorkspaceMember(workspaceId)
+          && incoming().id == existing().id
+          && incoming().workspaceId == existing().workspaceId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'updatedAt']);
+        allow delete: if isValidId(workspaceId) && isValidId(schoolId) && isWorkspaceMember(workspaceId);
+      }
+
+      // Classes
+      match /classes/{classId} {
+        allow get: if isValidId(workspaceId) && isValidId(classId) && isWorkspaceMember(workspaceId);
+        allow list: if isValidId(workspaceId) && isWorkspaceMember(workspaceId) && existing().workspaceId == workspaceId;
+        allow create: if isValidId(workspaceId)
+          && isValidId(classId)
+          && isWorkspaceMember(workspaceId)
+          && isValidStudentClass(incoming())
+          && incoming().id == classId
+          && incoming().workspaceId == workspaceId
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && exists(/databases/$(database)/documents/workspaces/$(workspaceId)/schools/$(incoming().schoolId));
+        allow update: if isValidId(workspaceId)
+          && isValidId(classId)
+          && isValidStudentClass(incoming())
+          && isWorkspaceMember(workspaceId)
+          && incoming().id == existing().id
+          && incoming().workspaceId == existing().workspaceId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['schoolId', 'name', 'students', 'updatedAt'])
+          && exists(/databases/$(database)/documents/workspaces/$(workspaceId)/schools/$(incoming().schoolId));
+        allow delete: if isValidId(workspaceId) && isValidId(classId) && isWorkspaceMember(workspaceId);
+      }
+
+      // Professors
+      match /professors/{professorId} {
+        allow get: if isValidId(workspaceId) && isValidId(professorId) && isWorkspaceMember(workspaceId);
+        allow list: if isValidId(workspaceId) && isWorkspaceMember(workspaceId) && existing().workspaceId == workspaceId;
+        allow create: if isValidId(workspaceId)
+          && isValidId(professorId)
+          && isWorkspaceMember(workspaceId)
+          && isValidProfessor(incoming())
+          && incoming().id == professorId
+          && incoming().workspaceId == workspaceId
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && exists(/databases/$(database)/documents/workspaces/$(workspaceId)/schools/$(incoming().schoolId));
+        allow update: if isValidId(workspaceId)
+          && isValidId(professorId)
+          && isValidProfessor(incoming())
+          && isWorkspaceMember(workspaceId)
+          && incoming().id == existing().id
+          && incoming().workspaceId == existing().workspaceId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['schoolId', 'name', 'classIds', 'password', 'updatedAt'])
+          && exists(/databases/$(database)/documents/workspaces/$(workspaceId)/schools/$(incoming().schoolId));
+        allow delete: if isValidId(workspaceId) && isValidId(professorId) && isWorkspaceMember(workspaceId);
+      }
+
+      // Exams
+      match /exams/{examId} {
+        allow get: if isValidId(workspaceId) && isValidId(examId) && isWorkspaceMember(workspaceId);
+        allow list: if isValidId(workspaceId) && isWorkspaceMember(workspaceId) && existing().workspaceId == workspaceId;
+        allow create: if isValidId(workspaceId)
+          && isValidId(examId)
+          && isWorkspaceMember(workspaceId)
+          && isValidExam(incoming())
+          && incoming().id == examId
+          && incoming().workspaceId == workspaceId
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && exists(/databases/$(database)/documents/workspaces/$(workspaceId)/schools/$(incoming().schoolId))
+          && exists(/databases/$(database)/documents/workspaces/$(workspaceId)/classes/$(incoming().classId));
+        allow update: if isValidId(workspaceId)
+          && isValidId(examId)
+          && isValidExam(incoming())
+          && isWorkspaceMember(workspaceId)
+          && incoming().id == existing().id
+          && incoming().workspaceId == existing().workspaceId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'subject', 'totalScore', 'questions', 'updatedAt']);
+        allow delete: if isValidId(workspaceId) && isValidId(examId) && isWorkspaceMember(workspaceId);
+      }
+
+      // Exam Results
+      match /results/{resultId} {
+        allow get: if isValidId(workspaceId) && isValidId(resultId) && isWorkspaceMember(workspaceId);
+        allow list: if isValidId(workspaceId) && isWorkspaceMember(workspaceId) && existing().workspaceId == workspaceId;
+        allow create: if isValidId(workspaceId)
+          && isValidId(resultId)
+          && isWorkspaceMember(workspaceId)
+          && isValidExamResult(incoming())
+          && incoming().id == resultId
+          && incoming().workspaceId == workspaceId
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && exists(/databases/$(database)/documents/workspaces/$(workspaceId)/exams/$(incoming().examId));
+        allow update: if isValidId(workspaceId)
+          && isValidId(resultId)
+          && isValidExamResult(incoming())
+          && isWorkspaceMember(workspaceId)
+          && incoming().id == existing().id
+          && incoming().workspaceId == existing().workspaceId
+          && incoming().examId == existing().examId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['examTitle', 'studentName', 'hits', 'score', 'answers', 'updatedAt']);
+        allow delete: if isValidId(workspaceId) && isValidId(resultId) && isWorkspaceMember(workspaceId);
+      }
+    }
+  }
+}
